@@ -688,7 +688,7 @@ const BUSY_PROBE = {
   dir: 'busy-probe', path: 'test/busy-probe',
   manifest: { name: 'busy-probe', version: '0', api: 1, kind: 'widget', entry: 'index.js', permissions: ['motion'] },
   source: `export function activate(api) {
-    api.registerHero({ id: 'p', title: 'Busy probe', absorb: false, spec: { require: { dur: 'input.duration' } },
+    api.registerHero({ id: 'p', title: 'Busy probe', absorb: false, spec: { stream: 'segments', require: { dur: 'input.duration' } },
       mount(el, f) {
         const o = document.createElement('output'); o.id = 'busy-probe'; el.append(o);
         const t = setInterval(() => {
@@ -1668,7 +1668,9 @@ if (!LIVE && !STASH_LIVE && !OSC_ONLY) {
   }
 
   // Paging, search, sort, the script filter and the row badges, on the desktop column and the phone's tab.
-  const lastQuery = () => JSON.parse([...stash.seen].reverse().find((r) => r.path === '/graphql' && /findScenes/.test(r.body)).body).variables;
+  // The list's own query starts at page 1; the next page's prefetch (a slow one from the step before) may land after it.
+  const lastQuery = () => [...stash.seen].reverse().filter((r) => r.path === '/graphql' && /findScenes/.test(r.body))
+    .map((r) => JSON.parse(r.body).variables).find((v) => v.filter.page === 1);
   for (const [w, hh, cls] of [[1428, 900, 'desktop'], [390, 844, 'portrait']]) {
     await visit(w, hh, cls, null, async ({ page, at, errors }) => {
       const head = (q) => page.locator(C + ' .fsp-lib-head ' + q);
@@ -2882,7 +2884,7 @@ if (!LIVE) {
   // ---- the second plugin ----
   await page.evaluate(() => { window.__probeSubmit = true; });
   await page.waitForTimeout(300);
-  const busyGate = await page.locator('#busy-probe').first().textContent().catch(() => null);
+  const busyGate = await page.locator('#busy-probe').first().textContent({ timeout: 2000 }).catch(() => null);
   const busy = await page.evaluate(() => window.__busy);
   ok('gates: a second plugin reads the busy words', busyGate === 'motion input in use by funscript-player', busyGate);
   ok('gates: and its submitSegments is refused with them', !!busy && !busy.ok && busy.reason === 'motion input in use by funscript-player', busy);
@@ -3077,8 +3079,11 @@ if (!LIVE) {
     }
     return out;
   }, C);
-  const badCopy = texts.filter((t) => !copyOk(t) && !/^[\d:.\s/]+$/.test(t));
-  ok('copy: every rendered string is one short fragment (docs/COPY.md)', badCopy.length === 0, badCopy);
+  // Hub text (a catalog desc, the analyzer's tip) is the hub's copy and renders as sent (docs/COPY.md item 8).
+  const hubText = new Set();
+  JSON.stringify(cat.entries, (k, v) => { if (k === 'desc' && typeof v === 'string') hubText.add(v.trim()); return v; });
+  const badCopy = texts.filter((t) => !copyOk(t) && !/^[\d:.\s/]+$/.test(t) && !hubText.has(t));
+  ok('copy: every rendered string is one short fragment (docs/COPY.md; hub text aside)', badCopy.length === 0, badCopy);
   const tables = Object.entries(mods).filter(([, m]) => m.COPY).flatMap(([p, m]) => Object.values(m.COPY).flatMap((t) => (typeof t === 'string' ? [t] : Object.values(t))).map((t) => [p.replace(P, ''), t]));
   const badTables = tables.filter(([, t]) => !copyOk(t.trim()));
   ok('copy: every COPY table entry is one short fragment', tables.length > 20 && badTables.length === 0, badTables);
@@ -3600,8 +3605,7 @@ if (!LIVE && !args.includes('--stash-live')) {
   Object.assign(hub.values, KIN_VALUES);
   const { ctx, page, up, errors } = await open({ cat: tc, hub, width: 1280, prefs: { 'phosphor.funscript.interp': { mode: 'makima', scaleAuto: false } } });
   await page.setViewportSize({ width: 1280, height: 800 });
-  const onPage = up && await page.click('[data-tab-id="plugin:funscript-player:player"]').then(() => page.waitForSelector(C, { timeout: 5000 }))
-    .then(() => true, () => false);
+  const onPage = up && await toPluginPage(page);
   ok('visuals: the page mounts the card and the real-shaped clip loads', onPage && await loadClip(page, REAL_SCRIPT));
   await page.locator(C + ' .fsp-expand').click();
   const kinText = () => page.evaluate((c) => document.querySelector(c + ' .fsa-kin').textContent, C);
