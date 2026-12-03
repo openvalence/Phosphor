@@ -427,21 +427,20 @@ function play(script, { rate = 1, offsetMs = 0, fromMs = 0, toMs = script.durati
 
 {
   // One segment per action, a 1 point step included (Kinetic² zeroes no repeated target). Every knot is free (the hub
-  // expects successors and carries the tangent) except the rests the sender sees: a successor over EXPECT_MS away, the end,
-  // a reversal and a hold edge (ph-hcof: a free reversal was rendered moving on before its successor arrived).
+  // expects successors and carries the tangent) except the rests the sender sees: the end, a reversal and a hold edge
+  // (ph-hcof: a free reversal was rendered moving on before its successor arrived). A same-direction knot before a long
+  // span stays free (val-t1y8).
   const s = parseFunscript({ actions: [{ at: 0, pos: 0 }, { at: 500, pos: 40 }, { at: 1000, pos: 85 }, { at: 1500, pos: 100 },
     { at: 2000, pos: 20 }, { at: 2400, pos: 20 }, { at: 2700, pos: 21 }, { at: 3000, pos: 80 }, { at: 3800, pos: 90 }, { at: 4000, pos: 50 }] });
   const ev = (o) => play(s, o).host.sent.map((g) => g.endVel);
   const sent = play(s).host.sent, lin = ev();
   ok('one segment per action at its position, the 1 point step kept', sent.length === 9 && sent.every((g, i) => near(g.norm, s.pos[i + 1], 1e-6)),
     sent.map((g) => g.norm.toFixed(2)).join());
-  ok('same-direction knots free; rests at a reversal, both hold edges, before an ' + EXPECT_MS + '+ ms successor and the last',
-    same(lin, [null, null, 0, 0, 0, null, 0, 0, 0]), lin.join());
-  const tr = ev({ rate: 2 });
-  ok('the window is wall time: at rate 2 the 800 ms successor is 400 ms away, free', tr[6] === null && tr[8] === 0, tr.join());
-  const kv = (ps, j) => knotVel((k) => k * 300, (k) => k, j, ps.length, 1, (k) => ps[k]);
+  ok('same-direction knots free, before an ' + EXPECT_MS + '+ ms successor too; rests at a reversal, both hold edges and the last',
+    same(lin, [null, null, 0, 0, 0, null, null, 0, 0]), lin.join());
+  const kv = (ps, j) => knotVel((k) => k, j, ps.length, (k) => ps[k]);
   ok('knotVel: a reversal is a rest (0), a same-direction knot free (null), without positions free',
-    kv([0, 100, 0], 1) === 0 && kv([0, 50, 100], 1) === null && knotVel((k) => k * 300, (k) => k, 1, 3) === null);
+    kv([0, 100, 0], 1) === 0 && kv([0, 50, 100], 1) === null && knotVel((k) => k, 1, 3) === null);
 }
 {
   // A restart that changes only timing keeps what the hub holds: re-sending the in-progress span repeats its target.

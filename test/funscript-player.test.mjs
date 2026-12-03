@@ -335,7 +335,7 @@ if (an) {
     const on = shares(run(ss, mods[P + 'scheduler.js'].EXPECT_MS)), off = shares(run(ss, 0));
     ok('Kinetic: all free, the expectation passes same-direction knots near the chord speed (mean >= 0.95, least >= 0.8); without it they dip',
       on.mean >= 0.95 && on.least >= 0.8 && off.mean < 0.7, JSON.stringify({ on, off }));
-    // A fast same-direction run to the end, and the same run into a 1.5 s successor: both knots are rests the sender declares.
+    // A fast same-direction run to the end, a rest the sender declares; the same run into a 1.5 s successor stays free (val-t1y8).
     const endS = parseFunscript({ actions: [[0, 20], [200, 50], [400, 80], [1900, 85], [2100, 20]].map(([at, pos]) => ({ at, pos })) });
     const lastS = parseFunscript({ actions: [[0, 20], [200, 50], [400, 80]].map(([at, pos]) => ({ at, pos })) });
     const knot = 100 + 300 * 0.8, past = (sg2, v, to) => {
@@ -348,8 +348,8 @@ if (an) {
     const endOver = past(ls, lv, ls.steps + ls.t0), freeOver = past(ls, lf, ls.steps + ls.t0), gapV = Math.abs(gv.vel[Math.round(400 - gs.t0)]);
     ok('Kinetic: the script end rests on its last action (left free, the expectation passes it moving and brakes beyond)',
       endOver < 0.5 && freeOver > 1, JSON.stringify({ endOver: +endOver.toFixed(3), freeOver: +freeOver.toFixed(3) }));
-    ok('Kinetic: a knot before a successor over EXPECT_MS away is reached at rest on its action',
-      gs.segs[2][3] === 0 && gapV < 1 && Math.abs(gv.pos[Math.round(400 - gs.t0)] - knot) < 0.5, gapV.toFixed(2) + ' mm/s');
+    ok('Kinetic: a same-direction knot before a successor over EXPECT_MS away is sent free and passes moving',
+      gs.segs[2][3] === kn.FREE && gapV > 1, gapV.toFixed(2) + ' mm/s');
     ok('Kinetic: the readout counts the wasm flags and anomalies', an.kinText('wasm', { anomalies: [0, 2, 1], counts: [0, 1500, 250, 0] })
       === 'Kinetic: wasm  3 anomalies  clamped 250 ms  shaped 1.5 s' && an.kinText('fallback', null) === 'Kinetic: fallback'
       && an.kinText('wasm', { error: 'window refused' }) === 'Kinetic: wasm  window refused');

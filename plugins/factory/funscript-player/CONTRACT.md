@@ -258,10 +258,9 @@ export function strokeSpeed(script, mediaMs, T, spanMm);   // spanMm: number | n
                                                            // at rate 1; the caller scales it by the rate
 export const EXPECT_MS = 500;   // registry limits.stream_quiet_release_ms, restated: the least window the hub expects
   // successors for (it takes the larger of this and the grant's horizon, api.schedule().horizonMs)
-export function knotVel(t, i, j, n, rate = 1, p = null);   // knot j's endVel over accessors t(j) (media ms), i(j)
-  // (script index), p(j) (position): 0 at the last knot, before a successor over EXPECT_MS of wall time away
-  // ((t(j+1) - t(j)) / rate), at a loop wrap (i(j+1) !== i(j) + 1), at a reversal (the chord's sign flips) and
-  // at a hold edge (a flat chord either side; both need p); else null (free)
+export function knotVel(i, j, n, p = null);   // knot j's endVel over accessors i(j) (script index), p(j)
+  // (position): 0 at the last knot, at a loop wrap (i(j+1) !== i(j) + 1), at a reversal (the chord's sign flips)
+  // and at a hold edge (a flat chord either side; both need p); else null (free, however long the next span)
 export function createScheduler({ submit, now = () => performance.now(), log = () => {} });   // -> Scheduler
 // log(msg, level), api.log's shape; a repeated reason is logged once.
 // submit: (Seg[]) -> SegResult, i.e. api.submitSegments.
@@ -277,7 +276,7 @@ export function createScheduler({ submit, now = () => performance.now(), log = (
 //                               from the cursor, advances by result.sent only.
 //                               Span k (knot k-1 -> k): atMs = clock.displayAt(at[k-1]) + T.offsetMs,
 //                               durationMs = (at[k] - at[k-1]) / clock.rate, norm = applyT(pos[k], T),
-//                               endVel = knotVel(knot k, clock.rate): 0 at a rest the player sees, else null.
+//                               endVel = knotVel(knot k): 0 at a rest the player sees, else null.
 //                               A TRANSIENT reason is fatal false (retry next tick); RATE_EXCEEDED first
 //                               re-thins the unsent script at 1000 / rateHz ms, once per rate. Any other
 //                               reason is fatal true. The thinning covers the unsent tail from knot
