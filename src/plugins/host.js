@@ -317,7 +317,7 @@ export function createPluginHost(deps) {
         return r;
       },
 
-      // The grant's horizon and the lead submitSegments stamps with (RFC-115), for a plugin that previews the machine.
+      // The grant's horizon, the lead submitSegments stamps with (RFC-115) and the shortest segment it keeps.
       schedule: () => {
         need(rec, 'motion');
         return (deps.segmentSchedule && deps.segmentSchedule()) || null;

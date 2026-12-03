@@ -36,6 +36,8 @@
 
 import { posAt, indexAfter, speedAt, thin } from './funscript.js';
 
+// STOP_SLACK_MS: the hold's margin over schedule().minSegmentMs for the clock read between stop() and the door.
+export const STOP_SLACK_MS = 5;
 export const STOP_MS = 200, PREROLL_MIN_MS = 400, PREROLL_STROKE_MS = 1200, PREROLL_SKIP = 0.05, OFFER_MAX = 32;
 export const TRANSIENT = Object.freeze(new Set(['waiting for the stream grant', 'NO_CLOCK', 'NOT_SENT', 'RATE_EXCEEDED']));
 export const HOME_MIN_MS = 400;
@@ -106,7 +108,7 @@ function timeline(src, loop) {
   };
 }
 
-export function createScheduler({ submit, now = () => performance.now(), log = () => {} }) {
+export function createScheduler({ submit, schedule = () => null, now = () => performance.now(), log = () => {} }) {
   let script = null, src = null, tl = null, T = T0, next = T0, thinnedFor = 0, thinFrom = Infinity, lastReason = '';
   let nextHome = null, loop = null, nextLoop = null, auto = false, comp = 0;
   let lead = null, joinAt = null, lastEnd = null, builtFor = null, builtKey = '';
@@ -262,7 +264,8 @@ export function createScheduler({ submit, now = () => performance.now(), log = (
       lead = null; joinAt = null; lastEnd = null;
       const m = scriptNow(clock);
       const k = tl.after(m);
-      const d = k < tl.n ? Math.min(STOP_MS, (tl.t(k) - m) / clock.rate) : STOP_MS;
+      const min = (schedule() || {}).minSegmentMs || 0;
+      const d = Math.max(k < tl.n ? Math.min(STOP_MS, (tl.t(k) - m) / clock.rate) : STOP_MS, min && min + STOP_SLACK_MS);
       return result(submit([{ atMs: t, norm: applyT(posV(m + d * clock.rate), T), durationMs: d, endVel: 0 }]));
     },
     preroll(mediaMs, hereNorm) {

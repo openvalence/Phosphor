@@ -386,10 +386,14 @@ export function createMotionDoor(deps) {
     if (!r.ok) tail = null;
     return r;
   };
-  /** The segments grant's {horizonMs, leadMs: leadCapMs(horizonMs)}, null before the grant (it is asked for on first send). */
+  /**
+   * The segments grant's {horizonMs, leadMs: leadCapMs(horizonMs), minSegmentMs}, null before the grant (it is asked
+   * for on first send). minSegmentMs: a segment starting now shorter than this is dropped (latency plus SEG_FLOOR_MS).
+   */
   submit.schedule = function () {
     const s = deps.session(), st = s && stream(STREAM_KIND.segments), g = st && s.state.grantedPublishes.get(st.id);
-    return g ? { horizonMs: g.scheduleHorizonMs, leadMs: leadCapMs(g.scheduleHorizonMs) } : null;
+    return g ? { horizonMs: g.scheduleHorizonMs, leadMs: leadCapMs(g.scheduleHorizonMs),
+      minSegmentMs: (g.scheduleLatencyUs || 0) / 1000 + SEG_FLOOR_MS } : null;
   };
   function segments(list) {
     const held = deps.halted ? deps.halted() : '';

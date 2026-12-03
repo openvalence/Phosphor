@@ -251,6 +251,7 @@ export function createLoop();   // -> Loop, the video side of a loop
 //   seeked(mediaMs) -> spec | null: lap 0 again; a landing at or past b clears the loop }
 
 // scheduler.js
+export const STOP_SLACK_MS = 5;
 export const STOP_MS = 200, PREROLL_MIN_MS = 400, PREROLL_STROKE_MS = 1200, PREROLL_SKIP = 0.05, OFFER_MAX = 32;
 export const TRANSIENT;   // frozen Set: 'waiting for the stream grant', 'NO_CLOCK', 'NOT_SENT', 'RATE_EXCEEDED'
 export function applyT(norm, T);   // -> T.lo + (T.invert ? 1 - norm : norm) * (T.hi - T.lo)
@@ -261,7 +262,7 @@ export const EXPECT_MS = 500;   // registry limits.stream_quiet_release_ms, rest
 export function knotVel(i, j, n, p = null);   // knot j's endVel over accessors i(j) (script index), p(j)
   // (position): 0 at the last knot, at a loop wrap (i(j+1) !== i(j) + 1), at a reversal (the chord's sign flips)
   // and at a hold edge (a flat chord either side; both need p); else null (free, however long the next span)
-export function createScheduler({ submit, now = () => performance.now(), log = () => {} });   // -> Scheduler
+export function createScheduler({ submit, schedule = () => null, now = () => performance.now(), log = () => {} });   // -> Scheduler
 // log(msg, level), api.log's shape; a repeated reason is logged once.
 // submit: (Seg[]) -> SegResult, i.e. api.submitSegments.
 // Scheduler = {
@@ -282,6 +283,8 @@ export function createScheduler({ submit, now = () => performance.now(), log = (
 //                               reason is fatal true. The thinning covers the unsent tail from knot
 //                               cursor - 1 on; a restart drops it.
 //   stop(clock) -> TickResult,  one hold: atMs = now(), d = min(STOP_MS, ms to the next action),
+//                               raised to schedule().minSegmentMs + STOP_SLACK_MS when that is longer (a
+//                               shorter hold is dropped by the door; it then ends on the script past the action),
 //                               norm = applyT(posAt(script, m + d * rate), T), durationMs = d,
 //                               m = mediaAt(now - T.offsetMs);
 //                               it has no successor, so it ends at rest: endVel 0

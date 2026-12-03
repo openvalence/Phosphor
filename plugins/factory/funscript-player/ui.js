@@ -1114,7 +1114,7 @@ export function createPlayer(api) {
     if (list.length) probe({ k: 'seg', t: performance.now(), list: list.slice(0, r.sent || 0), ok: r.ok, reason: r.reason || '' });
     return r;
   };
-  const scheduler = createScheduler({ submit, log: (m, l) => api.log(m, l) });
+  const scheduler = createScheduler({ submit, schedule: () => (api.schedule ? api.schedule() : null), log: (m, l) => api.log(m, l) });
   const osc = createOsc({ submit: (list) => api.submitSamples(OSC_ROLE, list) });
   const views = [];
   const ctl = createControl({ api, video, clock, scheduler, submit, probe, osc, onChange: () => { views.forEach((v) => v.render()); kick(); } });

@@ -14,7 +14,7 @@ import {
   createMediaClock, frameSource, CLOCK_WINDOW, FALLBACK_AFTER_MS, createLoop, loopSpec, WRAP_EARLY_MS,
 } from '../plugins/factory/funscript-player/clock.js';
 import {
-  createScheduler, applyT, strokeSpeed, TRANSIENT, STOP_MS, PREROLL_MIN_MS, PREROLL_STROKE_MS, OFFER_MAX,
+  createScheduler, applyT, strokeSpeed, TRANSIENT, STOP_MS, STOP_SLACK_MS, PREROLL_MIN_MS, PREROLL_STROKE_MS, OFFER_MAX,
   HOME_MIN_MS, LAG_MIN, COMP_STEP_MS, EXPECT_MS, knotVel,
 } from '../plugins/factory/funscript-player/scheduler.js';
 import { PREFS, readPrefs } from '../plugins/factory/funscript-player/prefs.js';
@@ -357,6 +357,33 @@ function play(script, { rate = 1, offsetMs = 0, fromMs = 0, toMs = script.durati
   clock.anchor(5000, t, 1);
   sch.stop(clock);
   ok('stop past the end holds at the last action', host.calls.at(-1)[0].durationMs === STOP_MS && near(host.calls.at(-1)[0].norm, 0.2, 1e-9));
+}
+{
+  // ph-qq6g: a hold shorter than the door keeps (schedule().minSegmentMs) is raised to it, on the script line.
+  const s = parseFunscript({ actions: [{ at: 0, pos: 0 }, { at: 1000, pos: 100 }, { at: 1050, pos: 0 }] });
+  const t = 100, now = () => t, host = fakeHost(now);
+  let min = 15;
+  const sch = createScheduler({ submit: host.submit, schedule: () => ({ horizonMs: 500, leadMs: 140, minSegmentMs: min }), now });
+  const clock = createMediaClock();
+  sch.load(s);
+  sch.setTransform({ ...T0, lo: 0.2, hi: 0.8 });
+  sch.restart(clock);
+  clock.anchor(996, t, 1);
+  sch.stop(clock);
+  let h = host.calls.at(-1);
+  ok('stop: a hold 4 ms from the next action is raised to minSegmentMs + slack', h.length === 1 && h[0].durationMs === min + STOP_SLACK_MS
+    && near(h[0].norm, applyT(posAt(s, 996 + min + STOP_SLACK_MS), { ...T0, lo: 0.2, hi: 0.8 }), 1e-9));
+  min = 250;
+  clock.anchor(500, t, 1);
+  sch.stop(clock);
+  h = host.calls.at(-1);
+  ok('stop: a schedule latency past STOP_MS still sends one hold', h.length === 1 && h[0].durationMs === min + STOP_SLACK_MS);
+  const plain = createScheduler({ submit: host.submit, schedule: () => null, now });
+  plain.load(s);
+  plain.restart(clock);
+  clock.anchor(996, t, 1);
+  plain.stop(clock);
+  ok('stop: before the grant (schedule null) the hold is unchanged', host.calls.at(-1)[0].durationMs === 4);
 }
 {
   const s = parseFunscript({ actions: [{ at: 0, pos: 0 }, { at: 1000, pos: 100 }] });
