@@ -351,7 +351,7 @@ export const CSS = `
 .fsp-dt { position: relative; height: var(--fsp-detail, 96px); flex: none; border: 1px solid var(--line); border-radius: var(--r-s); overflow: hidden;
   container-type: size; touch-action: pan-y; cursor: grab; }
 .fsp-dt[data-drag] { cursor: grabbing; }
-.fsp-dt polyline, .fsp-dt line, .fsp-dt .real, .fsp-dt .plan { fill: none; vector-effect: non-scaling-stroke; }
+.fsp-dt polyline, .fsp-dt line, .fsp-dt .real, .fsp-dt .plan, .fsp-dt .over { fill: none; vector-effect: non-scaling-stroke; }
 .fsp-dt .dots { fill: none; stroke: var(--intent); stroke-width: 5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .fsp-dt .int { stroke: var(--intent); stroke-width: 2; }
 .fsp-dt .halo { stroke: var(--screen); stroke-width: 5; stroke-linejoin: round; opacity: .85; }
