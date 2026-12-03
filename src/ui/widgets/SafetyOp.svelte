@@ -96,6 +96,8 @@
     if (!(action.options || [])[send]) return 'no ' + SAFETY_OP_NAME[send] + ' op on this hub';
     const s = getSession();
     if (!s) return 'session not authorized';
+    // Override is refused NOT_HOMED while home is required (Valence RFC-127).
+    if (isOverride && !latched && latch && latch.homeRequired) return 'Home first';
     return tierGate(machine.catalog.entries.find((x) => x.id === action.channelId), action.key, send, machine.link.roles);
   });
 

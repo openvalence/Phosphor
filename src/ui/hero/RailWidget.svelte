@@ -153,10 +153,12 @@
   const latch = $derived(machine.safety);
   const override = $derived(!!latch && latch.override);
   // The hub's jog gate, mirrored (SPEC §11.1, §11.4): an e-stop refuses all
-  // motion, a pause without override refuses it INTERLOCK, override makes the
-  // tape a jog over the whole travel. An idle, unpaused rail takes a plain
-  // point move; a source owning the rail is the hub's SOURCE_CONFLICT to say.
+  // motion, home_required refuses it NOT_HOMED (Valence RFC-127, ahead of the
+  // pinned SPEC), a pause without override refuses it INTERLOCK, override
+  // makes the tape a jog over the whole travel. An idle, unpaused rail takes a
+  // plain point move; a source owning the rail is the hub's SOURCE_CONFLICT.
   const jogBlock = $derived(!latch ? '' : latch.estopLatched ? 'E-stop latched'
+    : latch.homeRequired ? 'Home first'
     : latch.paused && !latch.override ? 'Paused: Override to jog' : '');
   const moveEnabled = $derived(moveAllowed && !jogBlock);
 

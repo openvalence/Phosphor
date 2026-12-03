@@ -675,6 +675,15 @@ for (const [w, h, touch, motion] of [[1280, 720, false, 'no-preference'], [360, 
     on.hazard && on.red && (motion === 'reduce' ? on.anim === 'none' : on.anim !== 'none'), JSON.stringify(on));
   ok(tag + ': no Fix button, Force Home never inline', await page.locator('.topstrip .status button', { hasText: /fix/i }).count() === 0
     && await page.locator('.topstrip .dock > .ops button', { hasText: /force/i }).count() === 0);
+  if (w >= 960) {
+    // Valence RFC-127: unhomed the hub refuses the jog and override NOT_HOMED.
+    const tape = page.locator('.rail-hero .rail-tape-track');
+    const ovr = page.locator('.topstrip .dock .ovr .btn-override');
+    const why = { tape: await tape.getAttribute('aria-disabled'), tip: await tape.getAttribute('data-tip'),
+      ovr: await ovr.isDisabled(), ovrTip: await ovr.getAttribute('data-tip') };
+    ok(tag + ': home required grays the jog tape and Override, "Home first"', why.tape === 'true' && why.tip === 'Home first'
+      && why.ovr && why.ovrTip === 'Home first', JSON.stringify(why));
+  }
   latch(0);
   await page.waitForTimeout(300);
   ok(tag + ': a completed home clears the pulse', !(await look()).hazard);
