@@ -1307,9 +1307,12 @@ export const module = (identity) => bound('module', identity);
  * ArrowLeft or Escape closes it; a tap opens it inline. Focus inside a
  * flyout keeps it open; a resize that only changes the height (a touch
  * keyboard) leaves the menu open while its text field has focus.
+ * One menu at a time: opening one closes the one already open.
  */
+let shownMenu = null;
 export function menu(o = {}) {
   check('menu', o, ['title', 'desc', 'items', 'x', 'y', 'onClose']);
+  if (shownMenu) shownMenu.close();
   const el = h('div', { class: cls('ui-menu surface-card', o), popover: 'manual', role: 'menu', tabindex: '-1', 'aria-label': o.title || 'Menu' });
   if (o.title) el.append(h('div', { class: 'ui-menu-h' }, h('div', { class: 'ui-menu-t', text: o.title }), o.desc ? h('div', { class: 'ui-menu-d', text: o.desc }) : null));
   const back = document.activeElement;
@@ -1328,6 +1331,7 @@ export function menu(o = {}) {
   const close = (e) => {
     if (!open) return;
     open = false;
+    if (shownMenu === el) shownMenu = null;
     if (off) off();
     for (const [t, f] of L) window.removeEventListener(t, f, true);
     const inside = el.contains(document.activeElement);
@@ -1450,7 +1454,7 @@ export function menu(o = {}) {
   off = outside(el, close);
   for (const [t, f] of L) window.addEventListener(t, f, true);
   (btns.find((b) => !b.disabled) || el).focus({ preventScroll: true });
-  return def(el, { items: { value: btns }, close: { value: close } });
+  return (shownMenu = def(el, { items: { value: btns }, close: { value: close } }));
 }
 
 // ---- a plugin's own items in the shell context menu (ui.menu) ----------------------------
