@@ -22,6 +22,7 @@
 
 import { CONDITIONS, quantile } from './core.js';
 import { openExternal } from '../../ui/external.js';
+import { leadCapMs } from '../motion.js';
 
 export const REPO = 'openvalence/Phosphor';
 export const SCHEMA = 'phosphor.health-report/1';
@@ -339,7 +340,7 @@ export function reportSource({ inc, snap, ctx, hubLog = null, protocol = null, o
     'measure.metric': metric, 'measure.baseline': baseline, 'measure.current': current, 'measure.window_ms': windowMs,
     'measure.slope_per_min': slope,
     'settings.stream_buffer_ms': st.horizonMs, 'settings.schedule_latency_us': st.latMs != null ? st.latMs * 1000 : null,
-    'settings.lookahead_ms': st.horizonMs != null ? st.horizonMs / 2 : null,
+    'settings.lookahead_ms': st.horizonMs != null ? leadCapMs(st.horizonMs) : null,
     'evidence.from_ms': W[0], 'evidence.to_ms': W[1],
     'evidence.lead_send_ms_min': minOf(col('lead')), 'evidence.arrival_lead_ms_min': minOf(col('arr')),
     'evidence.rtt_ms_p50': quantile(col('rtt'), 0.5), 'evidence.rtt_ms_max': maxOf(col('rtt')), 'evidence.owd_up_ms_max': maxOf(col('owd')),
