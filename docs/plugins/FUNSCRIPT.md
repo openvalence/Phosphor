@@ -1679,7 +1679,8 @@ Decisions (veto-able):
   lanes, and without the role one status line and no stream (`--osc` runs
   (o) alone); (L) the library against a fake Stash of 72 scenes at 1428 x
   900, 1024 x 768, 844 x 390, 412 x 915, 390 x 844 and 360 x 780: at least
-  six scenes in view in the library view and the fullscreen drawer, no
+  six scenes in view in the library view and the fullscreen drawer (five
+  in a portrait phone's Library tab under 800 px tall), no
   scroller, no row spilling, nothing sideways, no box moving while the
   first page loads, 44 px targets under a coarse pointer, the drawer's
   columns following a Look change; on the desktop

@@ -1528,13 +1528,14 @@ if (!LIVE && !STASH_LIVE && !OSC_ONLY) {
 }
 
 // ---- (L) the library as a browser (ph-0hvq): scenes in view per size, search, sort, the script filter, paging, no shift ----
-// Every size shows at least LIB_MIN whole scenes in its library view and its fullscreen drawer. Named exception: the
+// Every size shows at least LIB_MIN whole scenes in its library view and its fullscreen drawer; a portrait phone under
+// 800 px tall shows LIB_MIN_SHORT in its Library tab (operator 2026-12-03). Named exception: the
 // 1024 x 768 desktop opens with the column shut for the session (the bar keeps its one row, PR5 as built); the caret
 // opens it. Run alone: --library [--shots <dir>] (dark and Paper at every size).
 const LIB_ONLY = args.includes('--library');
 if (!LIVE && !STASH_LIVE && !OSC_ONLY) {
   console.log('(L) library browser');
-  const LIB_MIN = 6;
+  const LIB_MIN = 6, LIB_MIN_SHORT = 5;
   const cat = advgenCatalog();
   cat.entries = decodeCatalog(cat.bytes);
   const { THEMES } = await import('../src/model/theme.js');
@@ -1616,7 +1617,8 @@ if (!LIVE && !STASH_LIVE && !OSC_ONLY) {
       const where = cls === 'portrait' ? 'Library tab' : cls === 'landscape' ? 'page, no video' : 'column';
       const l = await inView(page), loaded = await frame(page);
       COUNTS.push([at, where, l]);
-      ok('library ' + at + ': the ' + where + ' shows at least ' + LIB_MIN + ' scenes', l.n >= LIB_MIN, l);
+      const min = cls === 'portrait' && hh < 800 ? LIB_MIN_SHORT : LIB_MIN;
+      ok('library ' + at + ': the ' + where + ' shows at least ' + min + ' scenes', l.n >= min, l);
       ok('library ' + at + ': it pages, never scrolls, no row spills, and nothing goes sideways (D19, ph-5u0g.15)', l.scroll <= 0 && l.spill <= 0 && l.sideways <= 0, l);
       ok('library ' + at + ': loading draws inside the boxes it fills; the head, list and pager hold still', loading.note === 'Loading scenes'
         && same(head0, loaded.head) && same(loading.f.head, loaded.head) && same(loading.f.body, loaded.body) && same(loading.f.foot, loaded.foot),
