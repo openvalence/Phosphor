@@ -91,9 +91,15 @@ const PROBE = {
   }`,
 };
 const PROBE_ID = 'plugin:probe:probe';
+// A second plugin that faults on a right click: a plugin change event with nothing of the probe's changed.
+const OTHER = {
+  dir: 'other', path: 'test/other',
+  manifest: { name: 'other', version: '0', api: 1, kind: 'widget', entry: 'index.js', permissions: [] },
+  source: `export function activate(api) { api.ui.menu(document.body, () => { throw new Error('boom'); }); }`,
+};
 
 const browser = await chromium.launch();
-async function boot(viewport, { probe = false, store = {}, touch = false } = {}) {
+async function boot(viewport, { probe = false, store = {}, touch = false, other = false } = {}) {
   const ctx = await browser.newContext({ viewport, hasTouch: touch });
   await ctx.addInitScript(TAURI_STUB);
   await ctx.addInitScript((pr) => {
@@ -101,8 +107,8 @@ async function boot(viewport, { probe = false, store = {}, touch = false } = {})
     window.__fs = [];
     window.__TAURI_INTERNALS__.invoke = (cmd, a) => (cmd === 'plugin:window|set_fullscreen'
       ? (window.__fs.push(a.value), Promise.resolve())
-      : cmd === 'plugins_list' && pr ? Promise.resolve({ dir: 'test', plugins: [pr] }) : inner(cmd, a));
-  }, probe ? PROBE : null);
+      : cmd === 'plugins_list' && pr ? Promise.resolve({ dir: 'test', plugins: pr }) : inner(cmd, a));
+  }, probe ? (other ? [PROBE, OTHER] : [PROBE]) : null);
   await ctx.addInitScript(([etag, bytes]) => {
     try {
       if (!sessionStorage.getItem('booted')) { sessionStorage.setItem('booted', '1'); localStorage.clear(); }
@@ -952,6 +958,23 @@ for (const [w, h] of [[420, 860], [860, 420], [360, 780]]) {
     ok('no page errors (' + tag + ')', errors.length === 0, errors.slice(0, 3).join(' | '));
     await ctx.close();
   }
+}
+
+// ---- another plugin's change event leaves a mounted page alone (ph-o3lk) ------
+{
+  const { ctx, page, errors } = await boot({ width: 1280, height: 800 }, { probe: true, other: true });
+  await openProbe(page);
+  await page.evaluate(() => { window.__probeEl.dataset.mark = '1'; });
+  await page.mouse.click(5, 5, { button: 'right' });
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');
+  const st = await page.evaluate(() => ({ same: window.__probeEl.isConnected && window.__probeEl.dataset.mark === '1',
+    inPage: !!document.querySelector('main.pane .probe[data-mark="1"]') }));
+  ok('o3lk: a plugin fault leaves the mounted page standing, not remounted', st.same && st.inPage, JSON.stringify(st));
+  await goTab(page, 'plugins');
+  ok('o3lk: the fault did happen (the other plugin shows its error)', /boom/.test(await page.locator('section.plugin[aria-label="other"]').innerText()));
+  ok('no page errors (o3lk)', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await ctx.close();
 }
 
 await browser.close();

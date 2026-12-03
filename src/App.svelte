@@ -148,10 +148,25 @@
     : []);
   // Plugin pages sit indented under Plugins (docs/PLUGINS.md, Pages). A
   // page's spec resolves without claiming; null fields: the hub lacks a role.
-  const pageTabs = $derived((pluginsUi.gen, pluginPages()).map((p) => ({
-    id: p.id, label: p.label, sub: true, path: 'Phosphor › Plugins',
-    page: { ...p, fields: model ? claimRoles(model.byRole, p.spec) : null },
-  })));
+  // Each page object keeps its identity while its plugin's slot and claim are unchanged: PluginSlot
+  // remounts on a new object, and any plugin change event (another plugin toggled or faulted) would
+  // otherwise halt a playing page.
+  const pageCache = new Map();
+  const sameClaim = (a, b) => Object.is(a, b) || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && !a.uid && !b.uid
+    && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => sameClaim(a[k], b[k])));
+  const pageTabs = $derived.by(() => {
+    const seen = new Map();
+    const tabs = (pluginsUi.gen, pluginPages()).map((p) => {
+      const fields = model ? claimRoles(model.byRole, p.spec) : null;
+      const prev = pageCache.get(p.id);
+      const page = prev && prev.slot === p.slot && sameClaim(prev.fields, fields) ? prev : { ...p, fields };
+      seen.set(p.id, page);
+      return { id: p.id, label: p.label, sub: true, path: 'Phosphor › Plugins', page };
+    });
+    pageCache.clear();
+    for (const [k, v] of seen) pageCache.set(k, v);
+    return tabs;
+  });
   const clientTabs = $derived([
     ...(ready && !shellPaneTabs.some((t) => t.pane.id === 'settings') ? [{ id: 'display', label: 'Display' }] : []),
     ...(ready && pluginsUi.active && !DEMO ? [{ id: 'plugins', label: 'Plugins' }, ...pageTabs] : []),
