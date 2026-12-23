@@ -480,9 +480,9 @@ jobs:
 
           TODO: the user-visible changes, from "Changes since @PREV@" at the end.
 
-          ## Needs firmware that isn't out yet
+          ## Needs newer firmware
 
-          TODO: what needs which Nucleus version, and whether it is released.
+          TODO: what needs which Nucleus version. Firmware: https://openvalence.org/downloads/#s-firmware
 
           ## What's in it
 
@@ -529,7 +529,7 @@ jobs:
           - Intel Macs aren't built. macOS builds aren't notarized.
           - The plugin API is version 1 and not frozen. A plugin runs with the page's full authority, so install only plugins you trust.
           - Layouts are stored on the device that made them and don't sync.
-          - Nucleus firmware isn't released. Neutrino is the way in until the board ships.
+          - Nucleus firmware is a pre-release, and the OSSM Flagship board isn't for sale. Neutrino is the way in without a machine.
           - Bugs and rough edges: [open an issue](https://github.com/openvalence/Phosphor/issues).
 
           EOF

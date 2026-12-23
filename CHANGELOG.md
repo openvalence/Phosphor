@@ -2,7 +2,34 @@
 
 Newest first. Each entry has two parts: what you will notice, and what changed in the code.
 
-## Unreleased (main)
+## 0.1.793 (2026-12-23)
+
+### For users
+
+- **Remove a paired device.** Each device in the trust ledger has a Revoke button, which asks first. The device loses access the next time it connects. The machine holds 8 devices. When the ledger is full, approving another one now says "Trust ledger full: revoke a device, then approve" instead of BUSY. The devices also show on machines whose firmware reports 0 paired devices after a restart (Nucleus before 0.1.92).
+- **Setup counts the values you leave alone.** Next and Done send every setting the step shows. Before, a setting left at its default was never sent, so the machine still refused to run patterns.
+- **The window slider ends at the measured rail.** It ran to 2000 mm on any machine, and the machine moved a longer window back to the rail without a reason on screen.
+- **Home first.** Until the machine is homed, the jog tape and Override are gray and read "Home first". Nucleus 0.1.92 and later refuse both until then.
+- **Funscript player.** A slow stroke with one long gap between actions plays as one movement, where it could stop halfway. Pause and seek also hold close to an action, where the hold could be dropped and the queued motion kept playing. Switching another plugin on or off no longer restarts a playing page.
+- **Color by speed** no longer fills parts of the funscript timeline black.
+- **Refusals read as sentences.** The Link page says in plain words what each refusal from the machine means.
+- **Health blames the network for a network delay.** A delay over 1 second was reported as the machine falling behind.
+- **Plugin controls follow the machine.** A control the machine disabled could stay enabled in a plugin, such as Advanced Penetration.
+- The channel heatmap's panel no longer opens over the page you just picked from it.
+- Neutrino, the built-in machine, runs the Nucleus 0.1.92 code.
+
+### Technical
+
+- **Setup wizard** (ph-guaj). Next and Done write every setting on the step as shown (hub `setup_written`, RFC-079), never a secret or an action. The wizard reads the whole catalog, not the page's own category.
+- **Window track** (ph-uldn). It ends at the measured rail, then the configured travel, then the setting's ceiling.
+- **Trust ledger** (ph-pp5j). Rows load when the roster count reads 0 (Valence rfc-hgon); names read `TRUST_LEDGER_K.name`; `pair_approve` BUSY reads as a full ledger. `test/setup-ledger-live.mjs` (`check:setuplive`) walks the wizard, the slider and the ledger against neutrino-sim.
+- **Home required** (Valence RFC-127, Nucleus val-6kgp). The gray reads only the safety snapshot's `home_required`.
+- **Funscript scheduler** (Nucleus val-t1y8, ph-qq6g). `knotVel` no longer declares a rest before a span over `EXPECT_MS`. `schedule()` reports `minSegmentMs` (latency plus `SEG_FLOOR_MS`) and `stop()` raises a hold to it. Plugin page objects keep their identity across other plugins' change events (ph-o3lk).
+- **Refusal text** (`src/model/nack-text.js`). User text for every registry NACK code; `test/nack-text.test.mjs` fails on a missing or stray code.
+- `PluginSlot` passes a change of `enabled_mask` alone to the plugin's `update()`. `ChannelHeat` cancels a pending open on a click or Escape. The Health clock exchange waits 2 s, past the 900 ms stream lead. The clock-drift condition cannot fire since the frame clock corrects itself past 2 ms; its two checks in `health-browser` fail (ph-y0xa).
+- Neutrino pinned to Nucleus d71e1cd (Kinetic bcc612b), 731,623 B. The boot etag does not change.
+
+## 0.1.773 (2026-11-01)
 
 ### For users
 
