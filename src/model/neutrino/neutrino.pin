@@ -1,6 +1,6 @@
 # The Nucleus commit neutrino.js and neutrino.wasm (bytes.js) were built from; bump with node test/neutrino-pin.mjs --write.
-nucleus 31f4b85ba23a16f9a8a45fb8b85ca7c4fe0a4d43
-kinetic aedc319d37f37354130b5a9b15768f3c2c911497
+nucleus d71e1cd799654aa1903a2e0fc1b9b80841fba422
+kinetic bcc612b56042ece0bdf01a752e3760be807ba998
 etag 9bb7fa824ada17af
-wasm 727992 57318cd6032c66e13a663767758abae9fbea9ca1834b3fd8a10e43ac3db726c0
+wasm 731623 b1b229d2c09078740154588101a970bcfcfafe5d429a4969c0d74ef2a705322e
 glue 12752 d4e0edfe95869da847b8e436a5942caa2c129e974c9822d500e65516d63cd8af
