@@ -17,20 +17,25 @@
    *   place on PAIR_GRANT, before any reconnect updates machine.link.
    * - Every slot and status line is always rendered: knocks fill fixed rows
    *   (pairing_pending_max), and a reason appearing never moves a button.
-   * - Admin writes (approve, deny, evict) show the shadow ladder of the one
+   * - A hub may report 0 paired devices with a full ledger behind it (Valence
+   *   libraries before rfc-hgon): the ledger is then read slot by slot.
+   * - A revoke binds at the device's next connection (SPEC §12.7), so its
+   *   settled line says so.
+   * - Admin writes (approve, deny, revoke, evict) show the shadow ladder of the one
    *   session-admin op key, with its text (law 5); faults read amber.
    * - The window countdown is counted from the window_opened EVENT against
    *   the registry default and labeled as such: the hub does not send it.
    */
   import { machine, getSession, coreEntry } from '../model/machine.svelte.js';
-  import { CORE_CHANNEL } from '../../../Valence/clients/js/generated/registry_vocab.js';
-  import { runAction, statusOf, shadowOf } from '../model/shadow.svelte.js';
+  import { CORE_CHANNEL, TRUST_LEDGER_K, TRUST_STATE } from '../../../Valence/clients/js/generated/registry_vocab.js';
+  import { runAction, statusOf, shadowOf, lastRefusal } from '../model/shadow.svelte.js';
   import { WIDGET } from '../model/settings.js';
   import { ACCESS, ACCESS_NAME, NACK, LIMITS, bytesEqual, getInstanceId, setPairedToken } from '../../../Valence/clients/js/index.js';
   import { PAIRING_MODE, PAIRING_MODE_NAME, PAIRING_EVENT_KIND } from '../../../Valence/clients/js/frames.js';
   import ProvisionWizard from './ProvisionWizard.svelte';
   import Roster from './widgets/Roster.svelte';
-  import { rosterOfStore } from './widgets/roster.js';
+  import { rosterOfStore, SLOT } from './widgets/roster.js';
+  import { askConfirm } from './confirm.svelte.js';
   import { provisionCategory } from './wizard/steps.js';
   import './pane.css';
 
@@ -159,7 +164,7 @@
   const adminShadow = $derived(adminAction ? shadowOf(adminAction) : null);
   const adminStatus = $derived(adminAction ? statusOf(adminAction) : 'confirmed');
   const adminBusy = $derived(adminStatus === 'pending' || adminStatus === 'overdue');
-  let lastOp = $state(null); // {where: 'knock'|'evict', verb, done, who}
+  let lastOp = $state(null); // {where: 'knock'|'ledger'|'evict', verb, done, who}
 
   function ladder(where, idle) {
     if (!lastOp || lastOp.where !== where) return { phase: null, text: idle };
@@ -167,7 +172,7 @@
     if (adminStatus === 'pending') return { phase: 'pending', text: lastOp.verb + ' ' + lastOp.who + ': waiting for the hub' };
     if (adminStatus === 'overdue') return { phase: 'overdue', text: lastOp.verb + ' ' + lastOp.who + ': still waiting for the hub' };
     if (adminStatus === 'fault') return { phase: 'fault', text: (adminShadow && adminShadow.error) || 'refused' };
-    return { phase: 'settled', text: lastOp.done + ' ' + lastOp.who };
+    return { phase: 'settled', text: lastOp.done + ' ' + lastOp.who + (lastOp.after || '') };
   }
 
   /** instance_id travels as an 8-byte bstr; the layout splits it into two u32s. */
@@ -188,8 +193,28 @@
     // it hand out credentials. instance_id and role ride the op's own intent.
     const extra = { [keyOf('instance_id')]: instanceBytes(k) };
     if (approve) extra[keyOf('role')] = ACCESS.control;
-    await runAction(adminAction, op, extra);
+    const r = await runAction(adminAction, op, extra);
+    // The hub's one BUSY on an approval: no free ledger entry.
+    if (approve && r.code === NACK.BUSY) {
+      lastOp = { where: 'knock', local: 'Trust ledger full: revoke a device, then approve' };
+      if (lastRefusal.code === NACK.BUSY) Object.assign(lastRefusal, { text: 'refused: trust ledger full', label: null });
+    }
   }
+
+  const isMe = (r) => { const id = r.item?.get(TRUST_LEDGER_K.instance_id); return id instanceof Uint8Array && bytesEqual(id, getInstanceId()); };
+  const ledgerMeta = (r) => (ACCESS_NAME[r.item?.get(TRUST_LEDGER_K.role)] || 'unknown tier')
+    + (r.item?.get(TRUST_LEDGER_K.state) === TRUST_STATE.recognized_pending ? ', waiting for approval' : '');
+  async function revoke(r) {
+    const op = opIndex('revoke');
+    if (op < 0) { lastOp = { where: 'ledger', local: 'Revoke not offered by this hub' }; return; }
+    const who = r.name || 'slot ' + r.slot;
+    if (!(await askConfirm({ title: 'Revoke ' + (isMe(r) ? 'this client' : who), confirmLabel: 'Revoke',
+      body: (isMe(r) ? 'This client' : 'The device') + ' must pair again to control the machine.' }))) return;
+    if (!getSession() || !adminAction) return;
+    lastOp = { where: 'ledger', verb: 'Revoking', done: 'Revoked', who, after: ': takes effect at its next connection' };
+    await runAction(adminAction, op, { [keyOf('instance_id')]: r.item.get(TRUST_LEDGER_K.instance_id) });
+  }
+  const ledgerLadder = $derived(ladder('ledger', ''));
 
   async function evict(sessionId) {
     if (!getSession() || !adminAction) return;
@@ -356,7 +381,18 @@
   <section class="pane-sec og-panel" aria-labelledby="pp-ledger">
     <div class="pane-head"><h2 id="pp-ledger">Trust ledger</h2></div>
     {#if ledgerEntry}
-      <Roster store={ledgerEntry} roster={ledgerRoster} />
+      <!-- A configure session usually holds an entry itself: a count of 0 is asked about. -->
+      <Roster store={ledgerEntry} roster={ledgerRoster} askEmpty>
+        {#snippet item(r)}
+          {#if r.state === SLOT.item}
+            <span class="meta">{ledgerMeta(r)}</span>
+            {#if isMe(r)}<span class="you">this client</span>{/if}
+            <button type="button" class="og-btn sm" disabled={adminBusy || !canAdminister || !r.item} aria-label={'Revoke ' + (r.name || 'slot ' + r.slot)}
+                    onclick={() => revoke(r)}>Revoke</button>
+          {/if}
+        {/snippet}
+      </Roster>
+      <p class="pane-status" role="status" data-phase={ledgerLadder.phase} data-tip={ledgerLadder.text}>{ledgerLadder.text}</p>
     {:else}
       <p class="pane-empty">No trust ledger on this hub</p>
     {/if}

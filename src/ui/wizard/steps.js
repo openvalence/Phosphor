@@ -11,12 +11,20 @@
  * - Never a channel or field found by name (RENDERING §13 law 6).
  */
 import { UI_CATEGORY } from '../../../../Valence/clients/js/index.js';
-import { humanize } from '../../model/settings.js';
+import { humanize, WIDGET } from '../../model/settings.js';
 
 // RFC-079: `setup` is the commissioning surface; `network` is never walked.
 export const PROVISION_CATEGORY = UI_CATEGORY.setup;
 
 const settable = (fields) => fields.some((f) => !f.readOnly);
+
+/**
+ * A setting leaving a step writes back as shown: a hub's first-run record counts
+ * only what a client sent (RFC-079), so an untouched default needs the write.
+ * Never an action, and never a secret (its value is not on the wire).
+ */
+export const confirmable = (f) => !f.readOnly && f.writeChannel != null && f.settingKey != null
+  && f.widget !== WIDGET.action && !(f.flagBits && f.flagBits.secret);
 
 /** Steps of one category, in catalog order. Absent category: no steps. */
 export function wizardSteps(category) {

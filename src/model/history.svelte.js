@@ -66,7 +66,7 @@ export function say(m) {
 const currentOf = (f) => reportedValue(f, machine.samples[f.channelId]);
 
 /** Why a write would not leave right now; '' when it would. */
-function whyNot(f) {
+export function whyNot(f) {
   if (machine.link.phase !== 'live') return 'no hub link';
   const e = machine.catalog.entries.find((x) => x.id === f.writeChannel);
   if (!e) return 'session not authorized';

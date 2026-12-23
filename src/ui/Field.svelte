@@ -20,6 +20,8 @@
   import { writeSetting, displayValue, statusOf, shadowOf, partsOf } from '../model/shadow.svelte.js';
   import { settingNeedsConfirm, confirmCopy } from '../model/actions.js';
   import { sameValue } from '../model/merge.js';
+  import { ROLE } from '../model/roles.js';
+  import { windowTop } from '../model/bounds.js';
   import { askConfirm } from './confirm.svelte.js';
   import { deferring } from './defer.js';
   import { modStep, dragGain, snap as modSnap } from '../model/nudge.js';
@@ -34,7 +36,17 @@
   // `presentation`: one of settings.js offeredPresentations(field), chosen by
   // the user (DESIGN §10.2); absent means the derived widget. `orientation`
   // follows the placement's own aspect (settings.js orientationOf).
-  let { field, presentation = null, orientation = 'h' } = $props();
+  let { field: given, presentation = null, orientation = 'h' } = $props();
+  // The hub holds a stroke window inside its rail, so the pair's track ends there
+  // (bounds.js). A number first: the field is rebuilt only when the rail changes.
+  const railTop = $derived.by(() => {
+    if (given.widget !== WIDGET.range || given.hi.role !== ROLE.windowMax) return null;
+    const of = (f) => (f ? reportedValue(f, machine.samples[f.channelId]) : null);
+    const role = (r) => of(machine.catalog.model?.byRole.get(r)?.[0]);
+    return windowTop(given.lo, given.hi, of(given.hi), role(ROLE.geometryMeasuredTravel), role(ROLE.geometryMaxTravel));
+  });
+  const field = $derived(railTop == null ? given
+    : { ...given, lo: { ...given.lo, max: railTop }, hi: { ...given.hi, max: railTop } });
   const pres = $derived(presentation || field.widget);
   // A read-only presentation of a writable field writes nothing (RFC-080 draft item 3).
   const displayOnly = $derived(!field.readOnly && READ_ONLY_PRESENTATIONS.has(pres));

@@ -6,7 +6,11 @@
    * Constraints:
    * - Steps come from wizard/steps.js, never a per-hub page (§11).
    * - Every control is Field or ActionField, so each keeps the §8.1 ladder
-   *   and its gray reasons. This file never writes and never holds a value.
+   *   and its gray reasons. This file never holds a value.
+   * - Next and Done write the step's settings back as shown, through the same
+   *   writeSetting: that is what marks an untouched default as set on the hub.
+   *   A gated setting, or one whose write needs a confirm, is left alone.
+   *   Close, Back and the step buttons write nothing.
    * - No scrim, no inert, no focus trap: the top strip's stop stays reachable
    *   by pointer and by Tab mid-ceremony (§8.4 stop row).
    * - Closing hands back to the normal UI; the same fields live on their
@@ -19,8 +23,11 @@
   import Field from './Field.svelte';
   import ActionField from './ActionField.svelte';
   import { WIDGET } from '../model/settings.js';
-  import { statusOf, STATUS } from '../model/shadow.svelte.js';
-  import { wizardSteps } from './wizard/steps.js';
+  import { machine } from '../model/machine.svelte.js';
+  import { statusOf, partsOf, displayValue, writeSetting, STATUS } from '../model/shadow.svelte.js';
+  import { settingNeedsConfirm } from '../model/actions.js';
+  import { whyNot } from '../model/history.svelte.js';
+  import { wizardSteps, confirmable } from './wizard/steps.js';
   import { confirmUi } from './confirm.svelte.js';
 
   let { category, onclose, onact = null, note = null } = $props();
@@ -37,7 +44,7 @@
     [STATUS.pending]: 'Waiting for the machine',
   };
   function stepStatus(s) {
-    const all = s.fields.flatMap((f) => (f.widget === WIDGET.range ? [f.lo, f.hi] : [f])).map(statusOf);
+    const all = s.fields.flatMap(partsOf).map(statusOf);
     return [STATUS.fault, STATUS.overdue, STATUS.pending].find((x) => all.includes(x)) || STATUS.confirmed;
   }
   const status = $derived(step ? stepStatus(step) : STATUS.confirmed);
@@ -51,6 +58,11 @@
     void idx;
     tick().then(() => card?.focus());
   });
+
+  const shownOf = (f) => displayValue(f, machine.samples[f.channelId]);
+  const confirms = $derived(step ? step.fields.flatMap(partsOf).filter((f) => confirmable(f) && !whyNot(f)
+    && shownOf(f) != null && !settingNeedsConfirm(f, shownOf(f), shownOf(f))) : []);
+  function confirmStep() { for (const f of confirms) writeSetting(f, shownOf(f)); }
 
   function go(d) { at = idx + d; }
 </script>
@@ -81,16 +93,17 @@
       {/each}
     </div>
     {#if note}<p class="status" role="status" data-phase={note.phase}>{note.text}</p>
-    {:else if REASON[status]}<p class="status" role="status">{REASON[status]}</p>{/if}
+    {:else if REASON[status]}<p class="status" role="status">{REASON[status]}</p>
+    {:else if confirms.length}<p class="status">{last ? 'Done' : 'Next'} sets these values as shown</p>{/if}
   {/if}
 
   <div class="acts">
     <button type="button" class="og-btn" onclick={onclose}>Close</button>
     {#if step && idx > 0}<button type="button" class="og-btn" onclick={() => go(-1)}>Back</button>{/if}
     {#if step && !last}
-      <button type="button" class="og-btn primary" onclick={() => go(1)}>Next</button>
+      <button type="button" class="og-btn primary" onclick={() => { confirmStep(); go(1); }}>Next</button>
     {:else if step}
-      <button type="button" class="og-btn primary" onclick={onclose}>Done</button>
+      <button type="button" class="og-btn primary" onclick={() => { confirmStep(); onclose(); }}>Done</button>
     {/if}
   </div>
 </div>

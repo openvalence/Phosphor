@@ -10,13 +10,15 @@
  *   see them.
  * - EMPTY is only what the hub said: NACK CHUNK_UNAVAILABLE, or a slot past
  *   the roster's count (SPEC §8.7).
- * - Item payloads stay opaque (SPEC §8.7); only the item envelope is read.
+ * - Item payloads stay opaque (SPEC §8.7); only the item envelope is read. The
+ *   trust ledger is the carve-out: its item map is the registered grammar
+ *   (trust_ledger_keys), whose name key is not the envelope's.
  * - The slot hint orders reads and never decides a slot's state: with no
  *   roster count every slot is asked, and a stale hint costs NACKs, not items.
  *   It persists in localStorage and degrades to in-memory on a throw.
  */
 import { cbDecodeFull, BLOB_K, BLOB_ERROR, NACK, FIELD_ROLE } from '../../../../Valence/clients/js/index.js';
-import { STORE_OP } from '../../../../Valence/clients/js/generated/registry_vocab.js';
+import { STORE_OP, TRUST_LEDGER_K } from '../../../../Valence/clients/js/generated/registry_vocab.js';
 
 export const SLOT = Object.freeze({
   pending: 'pending', item: 'item', empty: 'empty', locked: 'locked', error: 'error',
@@ -32,15 +34,18 @@ export function pendingSlots(storeEntry) {
   return Array.from({ length: storeEntry.store.capacity | 0 }, (_, slot) => ({ slot, state: SLOT.pending }));
 }
 
-/** A fetchBlob outcome as one slot record. */
-export function slotFrom(slot, res, err) {
+export const LEDGER_KIND = 'trust.ledger';
+
+/** A fetchBlob outcome as one slot record; `item` is the decoded map, null when it is none. */
+export function slotFrom(slot, res, err, kind = '') {
   if (!err) {
-    let name = '';
+    let item = null;
     try {
       const m = cbDecodeFull(res.bytes);
-      name = (m instanceof Map ? m.get(BLOB_K.name) : null) ?? '';
+      if (m instanceof Map) item = m;
     } catch (e) { void e; }
-    return { slot, state: SLOT.item, name: String(name), generation: res.generation };
+    const name = item?.get(kind === LEDGER_KIND ? TRUST_LEDGER_K.name : BLOB_K.name) ?? '';
+    return { slot, state: SLOT.item, name: String(name), generation: res.generation, item };
   }
   if (err.code === BLOB_ERROR.UNAVAILABLE) return { slot, state: SLOT.empty };
   if (err.code === BLOB_ERROR.REFUSED && err.nack && err.nack.code === NACK.ACCESS_DENIED) {
@@ -127,7 +132,7 @@ export async function enumerateStore(fetchBlob, storeEntry, { role, count = null
     if (count != null && found >= count) break;
     let rec;
     try {
-      rec = slotFrom(slot, await fetchBlob({ storeId: storeEntry.store.storeId, slot, signal }));
+      rec = slotFrom(slot, await fetchBlob({ storeId: storeEntry.store.storeId, slot, signal }), null, storeEntry.store.kind);
     } catch (err) {
       if (err && err.code === BLOB_ERROR.ABORTED) return;
       rec = slotFrom(slot, null, err);

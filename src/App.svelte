@@ -32,6 +32,8 @@
   import PairingPane from './ui/PairingPane.svelte';
   import ThemePicker from './ui/ThemePicker.svelte';
   import FirmwareCard from './ui/FirmwareCard.svelte';
+  import ProvisionWizard from './ui/ProvisionWizard.svelte';
+  import { provisionCategory } from './ui/wizard/steps.js';
   import HeroStrip from './ui/HeroStrip.svelte';
   import Home from './ui/Home.svelte';
   import DashGrid from './ui/dash/DashGrid.svelte';
@@ -667,7 +669,12 @@
   const FLASHER = SHELL && import.meta.env.TAURI_ENV_PLATFORM !== 'ios';
   const firmwareHere = $derived(FLASHER && !!current?.cat?.known && current.cat.id === UI_CATEGORY.system
     && (machine.link.dialed, linkKind()) !== 'local');
+  // The setup page leads with its wizard: only the wizard sets a value left at its default.
+  // Read off the whole model: this page's own category lacks what a hero claimed.
+  const setupCat = $derived(current?.cat?.known && current.cat.id === UI_CATEGORY.setup ? provisionCategory(machine.catalog.model) : null);
+  let setupOpen = $state(false);
   const settingItems = $derived([
+    ...(setupCat ? [{ id: 'client:setup', title: 'First-run setup', snippet: setupCard }] : []),
     ...(current && current.cat ? current.cat.heroes : []).map((h) =>
       ({ id: 'hero:' + h.id, title: h.title || capitalize(h.id), snippet: heroCard, hero: heroShown(h),
          fields: heroFields.filter((f) => h.fields.claimed.has(f.uid) && (showAdvanced || !heroAdvUids.has(f.uid))) })),
@@ -707,6 +714,13 @@
 {/snippet}
 
 {#snippet firmwareCard()}<FirmwareCard />{/snippet}
+
+{#snippet setupCard()}
+  <button type="button" class="og-btn setup-open" onclick={() => (setupOpen = true)}>
+    <span>Set up this machine</span>
+    <span aria-hidden="true">›</span>
+  </button>
+{/snippet}
 
 {#snippet heroCard(item)}
   <item.hero.component fields={item.hero.fields} hero={item.hero} />
@@ -778,6 +792,7 @@
         <HubPicker mode="tier" onpair={() => selectTab('pairing')} />
         {#if model}<Home {model} {heroes} />{/if}
       {:else if current.cat}
+        {#if setupCat && setupOpen}<ProvisionWizard category={setupCat} onclose={() => (setupOpen = false)} />{/if}
         {#if drillItem}
           <button type="button" class="og-btn drill-back" onclick={() => (drill = null)}>‹ {current.label}</button>
           <h3 class="drill-title">{drillItem.title}</h3>
@@ -1231,7 +1246,7 @@
   .pane { padding: var(--gap) 0; min-width: 0; }
 
   /* ---- §11 drill-in (handheld, glance) ---------------------------------- */
-  .drill-open {
+  .drill-open, .setup-open {
     display: flex;
     width: 100%;
     justify-content: space-between;

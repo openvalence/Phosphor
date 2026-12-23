@@ -10,6 +10,8 @@
    * - With a roster, a change of its STATE re-reads (SPEC §8.7 generation).
    *   Without one nothing signals a change, so a manual re-read is offered.
    * - `item` (snippet, optional) draws per-row actions; the list owns none.
+   * - `askEmpty`: a count of 0 is asked about, slot by slot, never taken: for a
+   *   store whose reader proves it is not empty.
    * - `rows` caps the rows in place, in slot order, so nothing moves while
    *   slots read; the rest open in the kit's sheet titled `title` (DESIGN §10.6).
    */
@@ -20,7 +22,7 @@
   import { hubKey } from '../../model/prefs.js';
   import { sheet } from '../../plugins/kit.js';
 
-  let { store, roster = null, item = null, rows = null, title = '' } = $props();
+  let { store, roster = null, item = null, rows = null, title = '', askEmpty = false } = $props();
 
   const TEXT = { pending: 'reading', empty: 'empty', locked: 'locked', error: 'read failed' };
 
@@ -43,7 +45,7 @@
     if (count == null && roster && subscribed(roster.id)) return;
     const c = (ctl = new AbortController());
     enumerateStore(s.fetchBlob, store, {
-      role: machine.link.roles, count, signal: c.signal,
+      role: machine.link.roles, count: askEmpty ? count || null : count, signal: c.signal,
       known: slotHint(hubKey(machine.link.hubIdentity, machine.link.host, machine.link.port), store.store.storeId),
       onSlot: (r) => { if (ctl === c) slots[r.slot] = r; },
     });

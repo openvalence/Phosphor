@@ -9,7 +9,8 @@
  * Run: node test/provision-wizard.test.mjs
  */
 import { buildSettingsModel } from '../src/model/settings.js';
-import { wizardSteps, provisionCategory, PROVISION_CATEGORY } from '../src/ui/wizard/steps.js';
+import { wizardSteps, provisionCategory, confirmable, PROVISION_CATEGORY } from '../src/ui/wizard/steps.js';
+import { windowTop } from '../src/model/bounds.js';
 import { PACKED, CHANNEL_CLASS, UI_CATEGORY, UI_RANK } from '../../Valence/clients/js/index.js';
 
 let fails = 0;
@@ -76,6 +77,20 @@ ok('an ungrouped step is titled by its entry', steps[1] && steps[1].title === 'B
 ok('an action reaches its step as a trigger', steps[2] && steps[2].fields[0].widget === 'action');
 ok('readouts-only entry, diagnostic group, and absent-setting group are not steps',
    !steps.some((s) => ['ch:' + 0x0e42, 'g:Debug', 'g:Spare'].includes(s.id)));
+
+// ---- what Next and Done write back as shown (live half: setup-ledger-live) --
+ok('leaving a step writes its plain settings, never a secret, a readout or an action',
+   steps.map((s) => s.fields.filter(confirmable).map((f) => f.name).join('+')).join(',') === 'net_label,badge_text,',
+   steps.map((s) => s.fields.filter(confirmable).map((f) => f.name).join('+')).join(','));
+
+// ---- the stroke window's track (bounds.js windowTop) -----------------------
+{
+  const lo = { min: 0, max: 2000 }, hi = { min: 0, max: 2000 };
+  ok('the window track ends at the measured rail, then the configured one, then the setting ceiling',
+     windowTop(lo, hi, 200, 264, 500) === 264 && windowTop(lo, hi, 200, 0, 500) === 500 && windowTop(lo, hi, 200, null, null) === 2000);
+  ok('the track is never past the setting ceiling, nor short of the end the hub reports',
+     windowTop(lo, { min: 0, max: 300 }, 200, 900, null) === 300 && windowTop(lo, hi, 410, 264, null) === 410);
+}
 
 // ---- degraded: no setup category; a settable network one is not a stand-in --
 const bare = buildSettingsModel(CATALOG.filter((e) => e.category !== UI_CATEGORY.setup));

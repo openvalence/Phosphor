@@ -40,3 +40,12 @@ export function travelBounds(lo, measured, configured, fallbackHi) {
   }
   return { lo, hi, span: Math.max(hi - lo, 1e-9) };
 }
+
+/**
+ * The top of a stroke window's track: the travel extent, never past the
+ * setting's own ceiling and never short of the window end the hub reports.
+ */
+export function windowTop(lo, hi, reportedHi, measured, configured) {
+  const top = Math.min(travelBounds(lo.min ?? 0, measured, configured, hi.max).hi, hi.max ?? Infinity);
+  return typeof reportedHi === 'number' && isFinite(reportedHi) ? Math.max(top, reportedHi) : top;
+}
