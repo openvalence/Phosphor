@@ -1464,7 +1464,7 @@ if (LIVE) {
     const hs = await page.$$eval('main.pane .ap .ap-stroke .ap-h:not([hidden])', (els) => els.map((e) => e.getAttribute('aria-disabled')));
     const note = await page.locator('main.pane .ap .ap-stroke + .ap-note').textContent();
     ok('gate: a watch-tier session disables every handle and names why', hs.length > 0 && hs.every((x) => x === 'true')
-      && /not authorized/.test(note), { hs, note });
+      && /^needs control: Pair this client$/.test(note), { hs, note });
     await ctx.close();
   }
 

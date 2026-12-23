@@ -215,6 +215,11 @@ try {
     await page.keyboard.press('Tab');
     ok(tag + ': one Tab leaves the heatmap', !(await page.evaluate(() => !!document.activeElement.closest('.heat'))));
 
+    // A click inside the 300 ms open delay leaves for the Link page: the pending open must not cover it.
+    await page.click('.heat .bar .blk');
+    await page.waitForTimeout(600);
+    ok(tag + ': clicking a block at once leaves no panel behind', !(await page.$eval('.heat .panel', (p) => p.matches(':popover-open'))));
+
     // The stalled-updates line: absent while updates are fresh, warn only past a real gap, in the gap's own length.
     if (w === 1428) {
       const late = async () => {

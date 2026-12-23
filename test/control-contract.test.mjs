@@ -55,10 +55,11 @@ import { fileURLToPath } from 'node:url';
 import { decodeCatalog } from '../../Valence/clients/js/catalog.js';
 import { cbMap, cbUint, cbInt, cbF32, cbBool, cbBstr, cbTstr, cbArray, cbDecodeFull, head, concatBytes } from '../../Valence/clients/js/cbor.js';
 import { encodeFrame, parseFrames, FRAME, K, WELCOME_LIMITS_K, IDENTITY_K, PACKED, LIMITS, NACK, CBOR_FIELD, SETTING_FLAG } from '../../Valence/clients/js/frames.js';
-import { createSession, catalogEtag, toHex } from '../../Valence/clients/js/index.js';
+import { createSession, catalogEtag, toHex, ACTION_TAG } from '../../Valence/clients/js/index.js';
 import { acquireToken } from '../../Valence/clients/js/credentials.js';
 import { buildSettingsModel, placeableControls, resetsToDefault, WIDGET } from '../src/model/settings.js';
 import { precisionFor } from '../src/model/format.js';
+import { actionTag } from '../src/model/actions.js';
 
 const args = process.argv.slice(2);
 const argOf = (f, d) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : d; };
@@ -108,7 +109,8 @@ const MODEL = buildSettingsModel(ENTRIES);
 // The first writable, unroled slider-class field: no hero claims it anywhere.
 const FIELD = MODEL.fields.find((f) => !f.readOnly && !f.role && f.widget === WIDGET.slider && f.step);
 const STATE_CH = FIELD.channelId;
-const ACTION = MODEL.actions.find((a) => a.payload && a.payload.some((p) => p.type === CBOR_FIELD.tstr_t));
+// Not a provisioning op: its ECHO is deferred, so its ladder waits out the join timeout (SPEC 13.9).
+const ACTION = MODEL.actions.find((a) => actionTag(a) !== ACTION_TAG.provision && a.payload && a.payload.some((p) => p.type === CBOR_FIELD.tstr_t));
 
 /**
  * In-page WCAG audit: every element with its own text under `sel`, its color

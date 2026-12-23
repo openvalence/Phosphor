@@ -5,8 +5,8 @@
    * Constraints:
    * - Plugins are not Svelte components (DESIGN §9 ABI insurance): the slot
    *   hands the plugin a bare element and its claimed fields, and calls the
-   *   instance's update() whenever a claimed field's value, write status or
-   *   staleness changes, never for a push that changes none of them. Svelte
+   *   instance's update() whenever a claimed field's value, write status,
+   *   enabled_mask bit or staleness changes, never for a push that changes none of them. Svelte
    *   internals never reach plugin code.
    * - Every call into the plugin goes through the host's guards; a throw
    *   drops this hero and returns its fields to the generic renderer.
@@ -14,6 +14,7 @@
   import { untrack } from 'svelte';
   import { machine, freshness, staleReason } from '../model/machine.svelte.js';
   import { displayValue, statusOf } from '../model/shadow.svelte.js';
+  import { isFieldEnabled } from '../model/settings.js';
   import { CH_CONTROL_OWNER } from '../../../Valence/clients/js/index.js';
 
   let { fields, hero } = $props();
@@ -55,7 +56,8 @@
     const now = [];
     const watch = (f) => {
       if (!f || !f.uid) return;
-      now.push(displayValue(f, machine.samples[f.channelId]), statusOf(f), staleReason(freshness(f.channelId)));
+      const smp = machine.samples[f.channelId];
+      now.push(displayValue(f, smp), statusOf(f), isFieldEnabled(f, smp), staleReason(freshness(f.channelId)));
     };
     // A claim's value is a field, or a list or map of them (instances, channels): walked to its fields.
     const walk = (f) => { if (f && f.uid) watch(f); else if (f && typeof f === 'object') for (const j of Object.values(f)) walk(j); };

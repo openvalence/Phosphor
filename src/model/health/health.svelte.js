@@ -588,7 +588,9 @@ function tick() {
   // CLOCK at 2 Hz while streaming (the uplink delay), never over another exchange.
   if (s && s.isLive && streaming(t) && !clockInflight && t - mineDoneAt >= 500 && !(anyClockAt > mineDoneAt && t - anyClockAt < 600)) {
     clockInflight = true;
-    s.syncClock(1000).finally(() => { clockInflight = false; mineDoneAt = now(); });
+    // Never under the longest stream lead (leadCapMs of the longest horizon): only an uplink delay past the
+    // lead starves the hub, and one that times out unmeasured is blamed on the machine.
+    s.syncClock().finally(() => { clockInflight = false; mineDoneAt = now(); });
   }
   // The fine row: the last 100 ms.
   const recent = (a) => inWin(a, t - 100, t);

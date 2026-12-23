@@ -563,7 +563,7 @@ if (run('gate')) {
     === 'Old knob · not on this machine' && await page.locator('.side-dock .qa-pin[data-pin="role:nope.gone"] .qa-unpin').count() === 1);
   const tf = '.side-dock .qa-pin[data-pin="' + FREQ_KEY + '"] .field';
   ok('gate: at watch tier the pinned field is disabled and says why', await page.locator(tf).evaluate((e) => e.classList.contains('disabled'))
-    && /not authorized/.test(await page.locator(tf + ' .ladder').textContent()),
+    && /^needs control: Pair this client$/.test(await page.locator(tf + ' .ladder').textContent()),
     await page.locator(tf).evaluate((e) => [e.className, e.querySelector('.ladder')?.textContent, e.querySelector('.ladder')?.dataset.slot]));
   hub.silent = true;
   await page.waitForFunction((s) => document.querySelector(s)?.classList.contains('stale'), tf, { timeout: 8000 }).catch(() => {});

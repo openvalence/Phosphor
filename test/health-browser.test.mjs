@@ -4,11 +4,11 @@
  * cutout cause is injected and must come back classified in the Log and on the
  * Health view; then the report review, Hold to send and its URL.
  *
- *   client stall: a 300 ms busy loop in the page, then 11 s later a 700 ms
- *     one -> cutout-client twice (the strokes are 150 to 200 ms, so the
- *     hub's buffered moves run out inside either stall)
- *   network delay: page.routeWebSocket holds every client-to-hub frame 300 ms
- *     for 2 s -> cutout-network (likely, from the CLOCK uplink delay)
+ *   client stall: a busy loop in the page STALL_A ms long, then 11 s later one
+ *     STALL_B ms long -> cutout-client twice (both outlast the stream's lead,
+ *     so the hub's buffered moves run out inside either stall)
+ *   network delay: page.routeWebSocket holds every client-to-hub frame DELAY ms,
+ *     past the lead, for 2 s -> cutout-network (likely, from the CLOCK uplink delay)
  *   page hidden while streaming -> background (D7)
  *   hub late: a second sim with --plan-delay-ms 300 -> cutout-hub (likely);
  *     SKIPPED on a sim built before the flag
@@ -29,6 +29,12 @@ import { chromium } from 'playwright';
 import { buildShellPage, TAURI_STUB } from './shell-build.mjs';
 import { EVIDENCE } from './dist.mjs';
 import { goTab } from './nav.mjs';
+import { leadCapMs } from '../src/model/motion.js';
+import { LIMITS } from '../../Valence/clients/js/index.js';
+
+// The hub holds up to LEAD ms of moves (RFC-115): a stall or a delay under it starves nothing.
+const LEAD = leadCapMs(LIMITS.schedule_horizon_max_ms);
+const STALL_A = LEAD + 400, STALL_B = LEAD + 800, DELAY = LEAD + 400;
 
 const argv = process.argv.slice(2);
 const argOf = (f, d) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : d; };
@@ -49,14 +55,15 @@ if (!existsSync(SIM)) { console.log('SKIP: no neutrino-sim at ' + SIM); process.
 const PLAN_DELAY = /--plan-delay-ms/.test(spawnSync(SIM, ['--usage'], { encoding: 'utf8', windowsHide: true, timeout: 5000 }).stderr || '');
 mkdirSync(SHOTS, { recursive: true });
 
-// Strokes 150..200 ms over 0..100, two minutes long: short enough that a 300 ms stall outruns the hub's buffer.
+// Strokes 150..200 ms over 0..100, two minutes long: past the input speed limit, so the sim's planner falls behind
+// now and then with nothing injected. For the hub-late case only.
 const actions = [];
 for (let at = 0, k = 0; at < 120000; k++) {
   actions.push({ at, pos: k % 2 ? 60 + ((k * 13) % 40) : (k * 7) % 40 });
   at += 150 + ((k * 37) % 50);
 }
 const SCRIPT = Buffer.from(JSON.stringify({ version: '1.0', inverted: false, range: 100, actions }));
-// The same timing over 45..55: under the input speed limit, so the player's page warning stays out of the slot ranking below.
+// The same timing over 45..55: under the input speed limit, so the only cutouts are the injected ones, and the player's page warning stays out of the slot ranking below.
 const GENTLE = Buffer.from(JSON.stringify({ version: '1.0', inverted: false, range: 100, actions: actions.map((a) => ({ at: a.at, pos: 45 + a.pos / 10 })) }));
 
 const TMP = mkdtempSync(join(tmpdir(), 'health-'));
@@ -142,7 +149,7 @@ async function open({ width = 1428, height = 900, theme = null, port = PORT } = 
 }
 
 const C = 'main.pane .fsp';
-async function play(page, script = SCRIPT) {
+async function play(page, script = GENTLE) {
   const TAB = 'plugin:funscript-player:player';
   await page.waitForSelector('[data-tab-id="' + TAB + '"]', { state: 'attached', timeout: 20000 });
   for (let i = 0; i < 4 && !await page.locator(C).first().isVisible().catch(() => false); i++) {
@@ -153,6 +160,7 @@ async function play(page, script = SCRIPT) {
   await page.waitForFunction((c) => !document.querySelector(c + ' .fsp-play').disabled, C, { timeout: 15000 });
   await page.locator(C + ' .fsp-play').evaluate((e) => e.click());
 }
+const stall = (page, ms) => page.evaluate((ms) => { const t = performance.now(); while (performance.now() - t < ms) { /* busy */ } }, ms);
 const incidents = (page) => page.evaluate(() => [...document.querySelectorAll('.incs > li')].map((li) => ({
   cond: li.dataset.cond, cause: li.dataset.cause, sev: li.dataset.sev, at: +li.dataset.at, text: li.querySelector('.text').textContent })));
 const logLines = (page) => page.evaluate(() => [...document.querySelectorAll('#lp-feed-log .line')]
@@ -176,12 +184,12 @@ console.log('\n--- causes, against neutrino-sim ---');
 const { ctx, page, errors } = await open();
 await play(page);
 await page.waitForTimeout(4000);
-await page.evaluate(() => { const t = performance.now(); while (performance.now() - t < 300) { /* busy */ } });
+await stall(page, STALL_A);
 await page.waitForTimeout(11000);
-await page.evaluate(() => { const t = performance.now(); while (performance.now() - t < 700) { /* busy */ } });
+await stall(page, STALL_B);
 await page.waitForTimeout(3000);
 const delayAt = Date.now();
-delay.ms = 300;
+delay.ms = DELAY;
 await page.waitForTimeout(2000);
 delay.ms = 0;
 await page.waitForTimeout(2500);
@@ -200,7 +208,7 @@ await toHealth(page);
 const all = await incidents(page);
 const client = all.find((i) => i.cond === 'cutout-client');
 const net = all.find((i) => i.cond === 'cutout-network');
-ok('client stalls of 300 and 700 ms: classified CLIENT, twice', client && client.cause === 'client' && /×2/.test(client.text), all);
+ok('client stalls of ' + STALL_A + ' and ' + STALL_B + ' ms: classified CLIENT, twice', client && client.cause === 'client' && /×2/.test(client.text), all);
 ok('client stall: a freeze line besides', all.some((i) => i.cond === 'freeze'), all);
 ok('network delay: classified NETWORK (likely), not blamed on this device', net && net.cause === 'network' && /likely/.test(net.text), all);
 ok('a stall here is never WiFi: no delay spike or WiFi cutout opened before the injected delay',
@@ -216,10 +224,10 @@ ok('Health holds the address, the control list and the firmware', !!moved.Addres
 
 if (!PLAN_DELAY) console.log('  [SKIP] hub late: neutrino-sim has no --plan-delay-ms yet');
 else {
-  // Hub late: every solve on a second sim lands 300 ms after it starts, past the stream's lead; the moves left and arrived on time.
+  // Hub late: every solve on a second sim lands 300 ms after it starts; the moves left and arrived on time.
   await startSim(PORT + 2, ['--plan-delay-ms', '300']);
   const o = await open({ port: PORT + 2 });
-  await play(o.page);
+  await play(o.page, SCRIPT);
   await o.page.waitForTimeout(8000);
   await toHealth(o.page);
   const h = await o.page.evaluate(() => [...document.querySelectorAll('.incs > li')].map((li) => ({
@@ -293,8 +301,7 @@ console.log('\n--- the status slot ---');
     const t = Date.now();
     for (;;) { const s = await slot(); if (s.kind === kind || Date.now() - t > ms) return s; await o.page.waitForTimeout(150); }
   };
-  const stall = () => o.page.evaluate(() => { const t = performance.now(); while (performance.now() - t < 700) { /* busy */ } });
-  await play(o.page, GENTLE);
+  await play(o.page);
   await o.page.waitForTimeout(2000);
   // A safety edge first: pause, then resume (the player stops on the latch and plays again after).
   await pause.click();
@@ -302,16 +309,16 @@ console.log('\n--- the status slot ---');
   await pause.click();
   const edge = await waitKind('edge');
   ok('slot: the latch notice, then the safety edge it leaves', paused.kind === 'notice' && /Paused/.test(paused.text) && edge.kind === 'edge', [paused, edge]);
-  await play(o.page, GENTLE);
+  await play(o.page);
   await o.page.waitForTimeout(2500);
-  await stall();
+  await stall(o.page, STALL_B);
   await o.page.waitForTimeout(1500);
   const warn = await slot();
   ok('slot: a warn health condition yields to the safety edge', warn.kind === 'edge', warn);
   await o.page.waitForTimeout(9500);
-  await stall();
+  await stall(o.page, STALL_B);
   await o.page.waitForTimeout(11000);
-  await stall();
+  await stall(o.page, STALL_B);
   const act = await waitKind('health');
   ok('slot: the third cutout in 60 s is act and takes the slot over the edge', act.kind === 'health' && /this device stalled \d+ ms/.test(act.text), act);
   const tip = act.title.split('\n');
@@ -341,7 +348,7 @@ console.log('\n--- clock drift in the status slot ---');
     const s = document.querySelector('.topstrip .status');
     return { kind: s && s.dataset.kind, text: s ? s.textContent.trim() : '', title: s ? (s.querySelector('.st-dismiss')?.dataset.tip || s.dataset.tip || '') : '' };
   });
-  await play(o.page, GENTLE);
+  await play(o.page);
   await o.page.waitForTimeout(2500);
   const b0 = await bar();
   await o.page.evaluate(() => { const now = Date.now.bind(Date); Date.now = () => now() - 40; });
@@ -363,11 +370,11 @@ for (const theme of SHOT ? [null, 'paper'] : []) {
   const o = await open({ theme, port: PORT });
   await play(o.page);
   await o.page.waitForTimeout(3000);
-  delay.ms = 300;
+  delay.ms = DELAY;
   await o.page.waitForTimeout(2000);
   delay.ms = 0;
   await o.page.waitForTimeout(3000);
-  await o.page.evaluate(() => { const t = performance.now(); while (performance.now() - t < 700) { /* busy */ } });
+  await stall(o.page, STALL_B);
   await o.page.waitForTimeout(2500);
   for (const [w, h] of [[1428, 900], [420, 860]]) {
     await o.page.setViewportSize({ width: w, height: h });

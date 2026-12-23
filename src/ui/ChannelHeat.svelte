@@ -187,7 +187,9 @@
     return () => removeEventListener('pointermove', move);
   });
   function onfocus(b) { focusKey = b.key; focused = true; dismissed = false; }
-  function pick(b) { dismissed = true; if (onopen) onopen(b.open); }
+  // A hover still waiting on OPEN_MS dies with the dismissal: it would open the panel over the page just opened.
+  function dismiss() { dismissed = true; clearTimeout(openTimer); openTimer = 0; }
+  function pick(b) { dismiss(); if (onopen) onopen(b.open); }
   $effect(() => () => { clearTimeout(leaveTimer); clearTimeout(openTimer); });
 
   // The panel hangs from the top strip's lower edge, left-aligned to the map, inside the window.
@@ -208,7 +210,7 @@
   });
 
   function onkey(e) {
-    if (e.key === 'Escape') { if (open) { dismissed = true; e.stopPropagation(); } return; }
+    if (e.key === 'Escape') { if (open) { dismiss(); e.stopPropagation(); } return; }
     const i = flat.findIndex((b) => b.key === rover);
     const j = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: flat.length - 1 }[e.key];
     if (j == null) return;
