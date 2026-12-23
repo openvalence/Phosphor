@@ -44,6 +44,7 @@ import { decodeCatalog } from '../../Valence/clients/js/catalog.js';
 import { cbMap, cbUint, cbInt, cbF32, cbBool, cbBstr, cbTstr, cbArray, cbDecodeFull } from '../../Valence/clients/js/cbor.js';
 import { encodeFrame, parseFrames, FRAME, K, WELCOME_LIMITS_K, IDENTITY_K, PACKED } from '../../Valence/clients/js/frames.js';
 import { buildShellPage, TAURI_STUB } from './shell-build.mjs';
+import { UI_CATEGORY, UI_CATEGORY_TIER } from '../../Valence/clients/js/generated/registry_vocab.js';
 import { STORAGE_KEY } from '../src/model/graph.js';
 import { deriveTokens, THEMES, THEME_KEY } from '../src/model/theme.js';
 
@@ -89,6 +90,7 @@ const scaleOf = (page) => page.locator('.glayer').evaluate((el) => Number((/scal
 const CAT = new Uint8Array(readFileSync(new URL('./fixtures/neutrino-catalog.bin', import.meta.url)));
 const ETAG = readFileSync(new URL('./fixtures/neutrino-catalog.etag', import.meta.url), 'utf8').trim();
 const ENTRIES = decodeCatalog(CAT);
+const CPS = ENTRIES.flatMap((e) => e.schema || []).find((f) => f.role === 'osc.frequency' && f.max != null);
 
 // ---- the fake hub: STATE from the catalog, INTENT echoed ----------------------
 const SIZE = { [PACKED.u8]: 1, [PACKED.i8]: 1, [PACKED.u16]: 2, [PACKED.i16]: 2, [PACKED.u32]: 4,
@@ -755,16 +757,18 @@ let saved = null;
   }
   const accentOf = (loc) => loc.evaluate((e) => getComputedStyle(e, '::before').backgroundColor);
 
-  // The add menu: the hub open on its categories in the rail's order, sections and cards nested.
+  // The add menu: the hub open on its categories in the rail's order, sections and cards nested. The rail
+  // draws the link tier (RFC-094) in a section of its own, so the orders are compared without it.
   const rail = await page.$$eval('nav.rail [role=tab][data-tab-id^="cat"]', (els) => els.map((e) => e.dataset.tip));
   await page.mouse.click(...at(0.6, 0.1), { button: 'right' });
   const level = (n) => pal.locator('.gpal-head[aria-level="' + n + '"]').evaluateAll((els) => els.map((e) => e.querySelector('.gpal-label').textContent));
   const cats = await level(2);
   const tops = await level(1);
-  const common = rail.filter((c) => cats.includes(c));
+  const linkTier = Object.entries(UI_CATEGORY).filter(([, id]) => UI_CATEGORY_TIER[id] !== UI_CATEGORY_TIER[UI_CATEGORY.motion]).map(([n]) => n);
+  const common = rail.filter((c) => cats.includes(c) && !linkTier.includes(c.toLowerCase()));
   ok('the add menu opens on the hub, its categories in the rail\'s order (ph-5wo6)', tops[0] === HUB
     && await pal.locator('.gpal-head').first().getAttribute('aria-expanded') === 'true' && common.length >= 4
-    && JSON.stringify(cats.filter((c) => rail.includes(c))) === JSON.stringify(common), { tops, cats, rail });
+    && JSON.stringify(cats.filter((c) => common.includes(c))) === JSON.stringify(common), { tops, cats, rail });
   ok('...then ButtplugIO and the node families, in that order', JSON.stringify(tops.slice(-6)) === JSON.stringify(['ButtplugIO', 'Input', 'Math', 'Logic', 'Converter', 'Maps']), tops);
   await pal.locator('.gpal-head[data-group="' + HUB + ' › Motion"]').click();
   const mHeads = await pal.locator('.gpal-head').evaluateAll((els) => els.map((e) => [e.dataset.group, e.getAttribute('aria-level')]));
@@ -798,10 +802,10 @@ let saved = null;
   const C = node('Cycles a second');
   const cb = await C.boundingBox();
   ok('...and Enter adds it at the pointer', await C.count() === 1 && Math.abs(cb.x - at(0.3, 0.35)[0]) < 24 && Math.abs(cb.y - at(0.3, 0.35)[1]) < 24, [cb.x, cb.y]);
-  await f3(0.3, 0.62, 'peak displacement');
+  await f3(0.3, 0.62, 'oscillator amplitude');
   const r3 = await f3(0.62, 0.35, 'pattern speed');
   ok('"pattern speed" finds Speed on the Pattern card', r3[0] === 'Speed' && r3[1] === HUB + ' › Generator › Pattern', r3);
-  const A = node('Peak displacement');
+  const A = node('Amplitude');
   const Sp = node('Speed');
   ok('three hub fields placed', await C.count() === 1 && await A.count() === 1 && await Sp.count() === 1);
 
@@ -810,7 +814,7 @@ let saved = null;
   ok('...the card path in full on hover', await C.locator('.gcard').getAttribute('data-tip') === HUB + ' › Motion › Oscillator');
   const desc = await C.locator('.gdesc').textContent();
   ok('...its catalog desc on one line, in full on hover', desc.length > 0 && await C.locator('.gdesc').getAttribute('data-tip') === desc, desc);
-  ok('...its range, unit and what the sockets do', await C.locator('.gspec').textContent() === '0 to 100 Hz · in sets, out reads', await C.locator('.gspec').textContent());
+  ok('...its range, unit and what the sockets do', await C.locator('.gspec').textContent() === CPS.min + ' to ' + CPS.max + ' Hz · in sets, out reads', await C.locator('.gspec').textContent());
   ok('...and each socket says it in its tooltip', await C.locator(':scope > [data-sock][data-side=in]').getAttribute('data-tip') === 'Input: sets Cycles a second (float)'
     && await C.locator(':scope > [data-sock][data-side=out]').getAttribute('data-tip') === 'Output: reads Cycles a second (float)');
   ok('nodes of one card share its key and accent; another card gets another', await C.getAttribute('data-card') === await A.getAttribute('data-card')
@@ -842,7 +846,7 @@ let saved = null;
   ok('Shift+Enter shows the node already on the canvas: centered, selected, focused', await centered(C) && await C.getAttribute('data-sel') === ''
     && await C.evaluate((e) => document.activeElement === e) && await node('Cycles a second').count() === 1);
   await panAway();
-  await f3(0.5, 0.5, 'peak displacement');
+  await f3(0.5, 0.5, 'oscillator amplitude');
   ok('Enter on a field already placed shows it instead of adding a second', await A.count() === 1 && await centered(A) && await A.getAttribute('data-sel') === '');
   await panAway();
   await f3(0.5, 0.5, 'math', 'Shift+Enter');

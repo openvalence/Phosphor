@@ -222,18 +222,20 @@ try {
 
     // The stalled-updates line: absent while updates are fresh, warn only past a real gap, in the gap's own length.
     if (w === 1428) {
-      const late = async () => {
+      // Stamped again once the panel is open: the way there takes longer than GAP_MS.
+      const late = async (gapMs) => {
         await page.mouse.move(w - 5, h - 5);
         await page.waitForTimeout(500);
         await page.hover('.heat .bar .blk[aria-label^="Late samples"]');
         await page.waitForSelector('.heat .panel:popover-open');
+        await page.evaluate((ms) => window.__gap(ms), gapMs);
         await page.waitForTimeout(150);
         return page.evaluate(() => ({ label: document.querySelector('.heat .bar .blk[aria-label^="Late samples"]').getAttribute('aria-label'),
           detail: document.querySelector('.heat .panel .detail').innerText, why: document.querySelectorAll('.heat .panel .detail .why').length }));
       };
       await page.evaluate(() => { window.__gap(0); window.__stalled(true); });
       await page.waitForTimeout(100);
-      const fresh = await late();
+      const fresh = await late(0);
       ok(tag + ': fresh updates: no stalled-updates line, no warning', !/No machine updates/.test(fresh.detail) && fresh.why === 0 && !/warning/.test(fresh.label), fresh);
       await page.evaluate(() => window.__gap(600));
       await page.waitForTimeout(100);
@@ -241,7 +243,7 @@ try {
       ok(tag + ': a jitter-sized silence stays silent too', !/No machine updates/.test(jit), jit);
       await page.evaluate(() => window.__gap(3000));
       await page.waitForTimeout(100);
-      const gap = await late();
+      const gap = await late(3000);
       ok(tag + ': a real gap warns, and says how long', /No machine updates for 3\.\d s/.test(gap.detail) && gap.why === 1 && /warning/.test(gap.label), gap);
       await page.evaluate(() => { window.__stalled(false); window.__gap(0); });
       await page.mouse.move(w - 5, h - 5);

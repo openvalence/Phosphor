@@ -6,7 +6,8 @@
  *   node test/cluster/home-osc.test.mjs
  *
  * Cases: a home with the oscillator off completes (the control); with it enabled, a jog, a window write,
- * a limits write, pause and resume, an oscillator change and a pattern start and stop are all answered ECHO;
+ * pause and resume, an oscillator change and a pattern start and stop are all answered ECHO, and a limits
+ * write is refused (it takes configure);
  * a home on the idle rail and a home under PAUSE are refused with a NACK. Until val-dzf lands
  * (REFUSAL_LANDED false) an accepted home is XFAIL and a refusal XPASS; flip the constant when it lands.
  * Exit 1 on any FAIL.
@@ -77,7 +78,7 @@ ok('  ... and active on the idle rail', await until(() => !!osc().active, 3000),
 ok('jog inside the window: ECHO', (r = await send(MOVE.id, { [keyOf(MOVE, 'command.position')]: lo + (hi - lo) * 0.6 })) === 'ok', r);
 await sleep(1500);
 ok('window write: ECHO', (r = await send(CH.CONFIG_SET, { 1: lo + 1, 2: hi - 1 })) === 'ok', r);
-ok('limits write: ECHO', (r = await send(CH.CONFIG_SET, { 5: 300 })) === 'ok', r);
+ok('limits write from a control session: refused, needs configure', /^ACCESS_DENIED/.test(r = await send(CH.CONFIG_SET, { 5: 300 })), r);
 ok('oscillator change: ECHO', (r = await send(OSC.id, { [keyOf(OSC, 'osc.frequency')]: 3 })) === 'ok', r);
 ok('pause: ECHO', (r = await send(SAFE.id, { 1: SAFETY_OP.pause })) === 'ok', r);
 ok('resume: ECHO', (r = await send(SAFE.id, { 1: SAFETY_OP.resume })) === 'ok', r);

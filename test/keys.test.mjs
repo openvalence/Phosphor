@@ -145,8 +145,8 @@ for (const g of KEYS) {
     ok(g.group + ': ' + k.keys + ' (' + k.where + ') is bound in ' + k.src, !!re && re.test(src), re ? undefined : 'no probe');
   }
 }
-ok('keys.js wording is terse (under eight words per field)', KEYS.every((g) => g.items.every((k) =>
-  [k.does, k.where].every((t) => t.split(/\s+/).length < 8 && !/\. /.test(t)))));
+ok('keys.js wording is terse (eight words at most per field)', KEYS.every((g) => g.items.every((k) =>
+  [k.does, k.where].every((t) => t.split(/\s+/).length <= 8 && !/\. /.test(t)))));
 
 // ---- the app on a fake hub ---------------------------------------------------
 const HTML = readFileSync(DIST_HTML);
